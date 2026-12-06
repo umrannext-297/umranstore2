@@ -9,7 +9,7 @@ import {
   handleHealth,
   handleNewsletterSubscribe,
   handleQuote,
-} from './server/handlers';
+} from './server/handlers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

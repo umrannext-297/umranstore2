@@ -1,5 +1,5 @@
-import type { CurrencyCode } from '../utils/currency.ts';
-import { convertAmount } from '../utils/currency.ts';
+import type { CurrencyCode } from '../utils/currency.js';
+import { convertAmount } from '../utils/currency.js';
 
 export interface CatalogPriceEntry {
   id: string;

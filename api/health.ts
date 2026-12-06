@@ -1,4 +1,4 @@
-import { handleHealth } from '../server/handlers';
+import { handleHealth } from '../server/handlers.js';
 
 export async function GET() {
   const result = handleHealth();

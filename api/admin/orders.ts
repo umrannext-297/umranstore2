@@ -1,7 +1,7 @@
 import {
   handleAdminListOrders,
   handleAdminUpdateOrderStatus,
-} from '../../server/handlers';
+} from '../../server/handlers.js';
 
 export async function GET(request: Request) {
   const result = await handleAdminListOrders(request.headers.get('authorization'));

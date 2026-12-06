@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
-import { computeOrderQuote } from '../src/data/catalogPrices';
-import type { OrderItemInput, ShippingOption } from '../src/data/catalogPrices';
-import type { CurrencyCode } from '../src/utils/currency';
+import { computeOrderQuote } from '../src/data/catalogPrices.js';
+import type { OrderItemInput, ShippingOption } from '../src/data/catalogPrices.js';
+import type { CurrencyCode } from '../src/utils/currency.js';
 
 const VALID_CURRENCIES: CurrencyCode[] = ['BND', 'IDR', 'MYR'];
 const VALID_SHIPPING: ShippingOption[] = ['brunei-muara', 'belait-temburong', 'warehouse-pickup'];

@@ -1,4 +1,4 @@
-import { handleCheckout } from '../../server/handlers';
+import { handleCheckout } from '../../server/handlers.js';
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
