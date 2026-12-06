@@ -1,0 +1,6 @@
+{
+  "name": "UmranStore — Modest Gen Z Fashion",
+  "description": "Koleksi fashion Muslim Gen Z berkonsepkan Swiss grid & Japanese minimalism dengan warna pastel lembut, earth-tone, dan potongan patuh syariat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
