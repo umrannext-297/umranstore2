@@ -77,6 +77,12 @@ function UmranStoreContent() {
   const [isAdminRoute, setIsAdminRoute] = useState(
     () => typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')
   );
+  const [legalRoute, setLegalRoute] = useState<'privacy' | 'terms' | null>(() => {
+    if (typeof window === 'undefined') return null;
+    if (window.location.pathname === '/privacy') return 'privacy';
+    if (window.location.pathname === '/terms') return 'terms';
+    return null;
+  });
 
   const loadCatalogFromSupabase = useCallback(async () => {
     const { data, error } = await supabase
@@ -96,11 +102,25 @@ function UmranStoreContent() {
 
   useEffect(() => {
     const onPopState = () => {
-      setIsAdminRoute(window.location.pathname.startsWith('/admin'));
+      const path = window.location.pathname;
+      setIsAdminRoute(path.startsWith('/admin'));
+      setLegalRoute(path === '/privacy' ? 'privacy' : path === '/terms' ? 'terms' : null);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  const openLegalRoute = (page: 'privacy' | 'terms') => {
+    window.history.pushState({}, '', `/${page}`);
+    setIsAdminRoute(false);
+    setLegalRoute(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const leaveLegalRoute = () => {
+    window.history.pushState({}, '', '/');
+    setLegalRoute(null);
+  };
 
   const openAdminRoute = () => {
     window.history.pushState({}, '', '/admin');
@@ -220,6 +240,44 @@ function UmranStoreContent() {
         onScrollToLookbook={() => scrollToSection('lookbook-section')}
       />
 
+      {legalRoute && (
+        <section className="max-w-3xl w-full mx-auto my-12 px-6">
+          <div className="bg-white border border-[#181715] p-6 sm:p-8 space-y-4 font-mono-code text-xs shadow-lg">
+            <div className="flex items-center justify-between border-b border-[#181715]/15 pb-3">
+              <h1 className="text-lg font-black font-sans uppercase text-[#181715]">
+                {legalRoute === 'privacy' ? 'Dasar Privasi UmranStore' : 'Terma & Syarat UmranStore'}
+              </h1>
+              <button
+                onClick={leaveLegalRoute}
+                className="px-4 py-1.5 border border-[#181715] font-bold uppercase cursor-pointer hover:bg-[#F3EFEA] flex items-center gap-1.5"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Kembali ke Kedai</span>
+              </button>
+            </div>
+            {legalRoute === 'privacy' ? (
+              <div className="space-y-3 text-[#4A3B32] leading-relaxed">
+                <p>
+                  <strong>UmranStore</strong> menghormati privasi anda. Kami hanya mengumpulkan maklumat asas akaun (nama, alamat emel Gmail/emel berdaftar, nombor WhatsApp, dan alamat penghantaran) untuk memproses pesanan dan menyimpan profil pelanggan anda dengan selamat melalui Supabase.
+                </p>
+                <p>
+                  Data anda tidak dijual atau dikongsikan kepada pihak ketiga selain penyedia infrastruktur autentikasi &amp; pangkalan data (Supabase) serta pengurusan penghantaran pesanan anda. Untuk pertanyaan privasi atau pemadaman akaun, hubungi <strong>umrannext@gmail.com</strong>.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3 text-[#4A3B32] leading-relaxed">
+                <p>
+                  Dengan menggunakan platform <strong>UmranStore</strong>, pengguna bersetuju untuk memberikan maklumat penghantaran yang tepat semasa checkout serta mematuhi polisi tukar saiz dalam tempoh 7 hari dari tarikh penerimaan.
+                </p>
+                <p>
+                  Semua harga dipaparkan dalam Dolar Brunei (BND) sebagai mata wang utama bersama anggaran penukaran IDR dan MYR. Pembayaran kad kredit dan Wise Business di platform ini beroperasi dalam mod prototaip.
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
       {isAdminRoute && (
         <section className="max-w-3xl w-full mx-auto my-12 px-6">
           <div className="bg-[#F3EFEA] border border-[#181715] p-6 sm:p-8 space-y-4 font-mono-code text-xs shadow-lg">
@@ -308,7 +366,11 @@ function UmranStoreContent() {
         <SocialReviews />
       </main>
 
-      <Footer currency={currency} onCurrencyChange={setCurrency} />
+      <Footer
+        currency={currency}
+        onCurrencyChange={setCurrency}
+        onOpenLegal={openLegalRoute}
+      />
 
       <CartDrawer
         isOpen={isCartOpen}

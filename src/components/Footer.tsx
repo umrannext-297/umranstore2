@@ -5,9 +5,14 @@ import { CurrencyCode } from '../utils/currency';
 interface FooterProps {
   currency: CurrencyCode;
   onCurrencyChange: (currency: CurrencyCode) => void;
+  onOpenLegal?: (page: 'privacy' | 'terms') => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ currency, onCurrencyChange }) => {
+export const Footer: React.FC<FooterProps> = ({
+  currency,
+  onCurrencyChange,
+  onOpenLegal,
+}) => {
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -211,10 +216,28 @@ export const Footer: React.FC<FooterProps> = ({ currency, onCurrencyChange }) =>
           </div>
 
           <div className="flex items-center gap-4">
-            <a href="#catalog-section" className="hover:text-[#FAF9F6]">
+            <a
+              href="/privacy"
+              onClick={(e) => {
+                if (onOpenLegal) {
+                  e.preventDefault();
+                  onOpenLegal('privacy');
+                }
+              }}
+              className="hover:text-[#FAF9F6]"
+            >
               PRIVASI
             </a>
-            <a href="#catalog-section" className="hover:text-[#FAF9F6]">
+            <a
+              href="/terms"
+              onClick={(e) => {
+                if (onOpenLegal) {
+                  e.preventDefault();
+                  onOpenLegal('terms');
+                }
+              }}
+              className="hover:text-[#FAF9F6]"
+            >
               TERMA
             </a>
           </div>
