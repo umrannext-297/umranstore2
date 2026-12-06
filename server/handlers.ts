@@ -2,6 +2,11 @@ import { createClient, type SupabaseClient, type User } from '@supabase/supabase
 import { CATALOG_PRICES, computeOrderQuote } from '../src/data/catalogPrices.js';
 import type { OrderItemInput, ShippingOption } from '../src/data/catalogPrices.js';
 import { convertAmount, type CurrencyCode } from '../src/utils/currency.js';
+import {
+  getNotificationConfigStatus,
+  sendOrderAndPaymentNotifications,
+  sendPaymentStatusUpdateNotification,
+} from './notifications.js';
 
 const VALID_CURRENCIES: CurrencyCode[] = ['BND', 'IDR', 'MYR'];
 const VALID_SHIPPING: ShippingOption[] = ['brunei-muara', 'belait-temburong', 'warehouse-pickup'];
@@ -375,6 +380,7 @@ export function handleHealth(): HandlerResult {
       ok: true,
       mode: 'supabase',
       supabaseConfigured: Boolean(url && serviceRoleKey),
+      notifications: getNotificationConfigStatus(),
     },
   };
 }
@@ -495,6 +501,25 @@ export async function handleCheckout(
       );
     }
 
+    const notifications = await sendOrderAndPaymentNotifications({
+      orderId: quote.orderId,
+      gateway: payload.gateway,
+      status: orderStatus,
+      currency: quote.currency,
+      subtotalBND: quote.subtotalBND,
+      discountBND: quote.discountBND,
+      shippingFeeBND: quote.shippingFeeBND,
+      totalBND: quote.totalBND,
+      totalInCurrency: quote.totalInCurrency,
+      appliedVoucherCode: quote.appliedVoucherCode,
+      shippingOption: payload.shippingOption,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
+      customerAddress: payload.customerAddress,
+      customerEmail: auth.user.email,
+      lineItems: quote.lineItems,
+    });
+
     return {
       status: 200,
       body: {
@@ -502,6 +527,7 @@ export async function handleCheckout(
         prototype: true,
         order: insertedOrder,
         quote,
+        notifications,
       },
     };
   } catch (err) {
@@ -633,6 +659,17 @@ export async function handleAdminUpdateOrderStatus(
     if (error) {
       console.error('Admin order status update failed:', error.code, error.message);
       return { status: 400, body: { error: 'Pesanan tidak dijumpai atau gagal dikemas kini.' } };
+    }
+
+    if (status === 'confirmed' || status === 'completed') {
+      await sendPaymentStatusUpdateNotification({
+        orderId: String(updated.order_id),
+        status: String(updated.status),
+        totalBND: Number(updated.total_bnd || 0),
+        gateway: String(updated.gateway || 'cod'),
+        customerName: String(updated.customer_name || ''),
+        customerPhone: String(updated.customer_phone || ''),
+      });
     }
 
     return { status: 200, body: { order: updated } };

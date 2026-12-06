@@ -16,6 +16,7 @@ import {
   CreditCard,
   Globe,
   UserCheck,
+  MessageCircle,
 } from 'lucide-react';
 
 export interface CartItem {
@@ -259,6 +260,38 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     onClose();
   };
 
+  const whatsappReceiptUrl = (() => {
+    const itemLines = items
+      .map(
+        (i) =>
+          `- ${i.quantity}x ${i.product.name} (${i.size}, ${i.color}) = BND ${i.product.price * i.quantity}`
+      )
+      .join('\n');
+    const shippingLabel =
+      shippingOption === 'warehouse-pickup'
+        ? 'Self-Pickup Warehouse Beribi'
+        : shippingOption === 'brunei-muara'
+        ? 'Runner Brunei-Muara / Tutong'
+        : 'Courier Belait / Temburong';
+    const message = [
+      `Assalamualaikum UmranStore, ini pengesahan pesanan saya:`,
+      `Order ID: #${confirmedOrderId || 'UMR-BN'}`,
+      `Nama: ${customerName}`,
+      `No. WhatsApp: ${customerPhone}`,
+      `Serahan: ${shippingLabel}`,
+      customerAddress ? `Alamat: ${customerAddress}` : '',
+      `Kaedah Bayaran: ${paymentMethod.toUpperCase()}`,
+      '',
+      `Item:`,
+      itemLines,
+      '',
+      `Jumlah Bersih: ${formatPrice(totalBND, currency)} (BND ${totalBND})`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return `https://wa.me/6738956139?text=${encodeURIComponent(message)}`;
+  })();
+
   return (
     <div
       className="fixed inset-0 z-50 overflow-hidden bg-[#181715]/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-200"
@@ -385,11 +418,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   : 'Simulasi pesanan berjaya. Pesanan direkodkan untuk penghantaran runner dari warehouse kami di Brunei.'}
               </p>
 
+              <a
+                href={whatsappReceiptUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3 bg-[#485E4B] text-[#FAF9F6] text-xs font-bold font-mono-code uppercase tracking-wider hover:bg-[#3A4D3D] transition-colors flex items-center justify-center gap-2 border border-[#181715]"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>Hantar Resit ke WhatsApp (+673 895 6139)</span>
+              </a>
+
               <button
                 onClick={handleResetAndClose}
-                className="w-full mt-4 py-3 bg-[#181715] text-[#FAF9F6] text-xs font-bold font-mono-code uppercase tracking-wider hover:bg-[#3B2F28] transition-colors cursor-pointer"
+                className="w-full py-3 bg-[#181715] text-[#FAF9F6] text-xs font-bold font-mono-code uppercase tracking-wider hover:bg-[#3B2F28] transition-colors cursor-pointer"
               >
-                Selesai & Sambung Shopping
+                Selesai &amp; Sambung Shopping
               </button>
             </div>
           ) : gatewayStep === 'prototype-gateway' ? (
