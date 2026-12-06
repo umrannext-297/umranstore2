@@ -59,15 +59,7 @@ function UmranStoreContent() {
   const { user, isAdmin, loading } = useAuth();
   const [currency, setCurrency] = useState<CurrencyCode>('BND');
   const [products, setProducts] = useState<Product[]>(PRODUCTS);
-  const [cartItems, setCartItems] = useState<CartItem[]>([
-    {
-      id: 'init-1',
-      product: PRODUCTS[0],
-      size: 'M',
-      color: 'Butter Cream',
-      quantity: 1,
-    },
-  ]);
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<AccountModalTab>('profile');
@@ -99,6 +91,16 @@ function UmranStoreContent() {
   useEffect(() => {
     void loadCatalogFromSupabase();
   }, [loadCatalogFromSupabase]);
+
+  // Ensure cart resets to empty when user logs out (and starts empty for guests/new signups)
+  const prevUserIdRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    const currentId = user?.id ?? null;
+    if (prevUserIdRef.current && !currentId) {
+      setCartItems([]);
+    }
+    prevUserIdRef.current = currentId;
+  }, [user]);
 
   useEffect(() => {
     const onPopState = () => {
