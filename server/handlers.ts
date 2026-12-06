@@ -23,7 +23,67 @@ export interface HandlerResult {
   body: Record<string, unknown>;
 }
 
+export interface RequestMeta {
+  ip?: string | null;
+  origin?: string | null;
+  host?: string | null;
+}
+
+class ClientValidationError extends Error {}
+
 let cachedAdminClient: SupabaseClient | null = null;
+const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(bucket: string, ip: string | null | undefined, maxRequests: number, windowMs: number): HandlerResult | null {
+  const key = `${bucket}:${ip || 'unknown'}`;
+  const now = Date.now();
+  const entry = rateLimitStore.get(key);
+
+  if (!entry || now >= entry.resetAt) {
+    rateLimitStore.set(key, { count: 1, resetAt: now + windowMs });
+    return null;
+  }
+
+  if (entry.count >= maxRequests) {
+    return {
+      status: 429,
+      body: { error: 'Terlalu banyak permintaan. Sila cuba sebentar lagi.' },
+    };
+  }
+
+  entry.count += 1;
+  return null;
+}
+
+export function isOriginAllowed(meta?: RequestMeta): boolean {
+  if (!meta?.origin) return true; // Same-origin or server-to-server requests without Origin header
+  try {
+    const originUrl = new URL(meta.origin);
+    if (meta.host && originUrl.host === meta.host) {
+      return true;
+    }
+    const extraOrigins = (process.env.ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (extraOrigins.includes(meta.origin)) {
+      return true;
+    }
+    if (originUrl.hostname === 'localhost' || originUrl.hostname === '127.0.0.1') {
+      return process.env.NODE_ENV !== 'production';
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeText(value: unknown, maxLength: number): string {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}
 
 export function getSupabaseConfig() {
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
@@ -35,7 +95,7 @@ export function getSupabaseAdmin(): SupabaseClient {
   if (cachedAdminClient) return cachedAdminClient;
   const { url, serviceRoleKey } = getSupabaseConfig();
   if (!url || !serviceRoleKey) {
-    throw new Error('Konfigurasi pelayan Supabase belum lengkap (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).');
+    throw new Error('Konfigurasi pelayan belum lengkap.');
   }
   cachedAdminClient = createClient(url, serviceRoleKey, {
     auth: {
@@ -97,41 +157,41 @@ function validateCheckoutPayload(body: unknown): {
   saveToProfile: boolean;
 } {
   if (!body || typeof body !== 'object') {
-    throw new Error('Data pesanan tidak sah.');
+    throw new ClientValidationError('Data pesanan tidak sah.');
   }
   const data = body as Record<string, unknown>;
 
-  const rawCurrency = String(data.currency || 'BND').toUpperCase() as CurrencyCode;
+  const rawCurrency = sanitizeText(data.currency || 'BND', 8).toUpperCase() as CurrencyCode;
   if (!VALID_CURRENCIES.includes(rawCurrency)) {
-    throw new Error('Mata wang tidak disokong.');
+    throw new ClientValidationError('Mata wang tidak disokong.');
   }
 
-  const rawShipping = String(data.shippingOption || 'brunei-muara') as ShippingOption;
+  const rawShipping = sanitizeText(data.shippingOption || 'brunei-muara', 32) as ShippingOption;
   if (!VALID_SHIPPING.includes(rawShipping)) {
-    throw new Error('Kaedah penghantaran tidak sah.');
+    throw new ClientValidationError('Kaedah penghantaran tidak sah.');
   }
 
-  const rawGateway = String(data.gateway || 'card') as PaymentGateway;
+  const rawGateway = sanitizeText(data.gateway || 'card', 16) as PaymentGateway;
   if (!VALID_GATEWAYS.includes(rawGateway)) {
-    throw new Error('Gerbang pembayaran tidak sah.');
+    throw new ClientValidationError('Gerbang pembayaran tidak sah.');
   }
 
   const customer = (
     data.customer && typeof data.customer === 'object' ? data.customer : {}
   ) as Record<string, unknown>;
 
-  const customerName = String(customer.name || '').trim().slice(0, 100);
-  const customerPhone = String(customer.phone || '').trim().slice(0, 32);
-  const customerAddress = String(customer.address || '').trim().slice(0, 300);
+  const customerName = sanitizeText(customer.name, 100);
+  const customerPhone = sanitizeText(customer.phone, 32);
+  const customerAddress = sanitizeText(customer.address, 300);
 
   if (customerName.length < 2) {
-    throw new Error('Sila masukkan nama penuh yang sah.');
+    throw new ClientValidationError('Sila masukkan nama penuh yang sah.');
   }
   if (customerPhone.length < 6) {
-    throw new Error('Sila masukkan nombor WhatsApp yang sah.');
+    throw new ClientValidationError('Sila masukkan nombor WhatsApp yang sah.');
   }
   if (rawShipping !== 'warehouse-pickup' && customerAddress.length < 5) {
-    throw new Error('Sila lengkapkan alamat penghantaran.');
+    throw new ClientValidationError('Sila lengkapkan alamat penghantaran.');
   }
 
   return {
@@ -139,7 +199,7 @@ function validateCheckoutPayload(body: unknown): {
     currency: rawCurrency,
     shippingOption: rawShipping,
     gateway: rawGateway,
-    voucherCode: data.voucherCode ? String(data.voucherCode) : undefined,
+    voucherCode: data.voucherCode ? sanitizeText(data.voucherCode, 32) : undefined,
     customerName,
     customerPhone,
     customerAddress,
@@ -159,19 +219,25 @@ export function handleHealth(): HandlerResult {
   };
 }
 
-export function handleQuote(body: unknown): HandlerResult {
+export function handleQuote(body: unknown, meta?: RequestMeta): HandlerResult {
+  if (!isOriginAllowed(meta)) {
+    return { status: 403, body: { error: 'Origin permintaan tidak dibenarkan.' } };
+  }
+  const limited = checkRateLimit('quote', meta?.ip, 60, 60_000);
+  if (limited) return limited;
+
   try {
     const data = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-    const currency = String(data.currency || 'BND').toUpperCase() as CurrencyCode;
+    const currency = sanitizeText(data.currency || 'BND', 8).toUpperCase() as CurrencyCode;
     if (!VALID_CURRENCIES.includes(currency)) {
       return { status: 400, body: { error: 'Mata wang tidak sah.' } };
     }
-    const shippingOption = String(data.shippingOption || 'brunei-muara') as ShippingOption;
+    const shippingOption = sanitizeText(data.shippingOption || 'brunei-muara', 32) as ShippingOption;
     const quote = computeOrderQuote({
       items: (Array.isArray(data.items) ? data.items : []) as OrderItemInput[],
       currency,
       shippingOption,
-      voucherCode: data.voucherCode ? String(data.voucherCode) : undefined,
+      voucherCode: data.voucherCode ? sanitizeText(data.voucherCode, 32) : undefined,
     });
     return { status: 200, body: quote as unknown as Record<string, unknown> };
   } catch (err) {
@@ -182,8 +248,15 @@ export function handleQuote(body: unknown): HandlerResult {
 
 export async function handleCheckout(
   body: unknown,
-  authHeader: string | null | undefined
+  authHeader: string | null | undefined,
+  meta?: RequestMeta
 ): Promise<HandlerResult> {
+  if (!isOriginAllowed(meta)) {
+    return { status: 403, body: { error: 'Origin permintaan tidak dibenarkan.' } };
+  }
+  const limited = checkRateLimit('checkout', meta?.ip, 15, 60_000);
+  if (limited) return limited;
+
   try {
     const auth = await requireAuthenticatedUser(authHeader);
     if (auth.error || !auth.user) {
@@ -224,7 +297,8 @@ export async function handleCheckout(
       .single();
 
     if (orderError) {
-      throw new Error(`Gagal merekod pesanan ke pangkalan data: ${orderError.message}`);
+      console.error('Order insert failed:', orderError.code, orderError.message);
+      return { status: 500, body: { error: 'Gagal merekod pesanan. Sila cuba sebentar lagi.' } };
     }
 
     const itemRows = quote.lineItems.map((line) => ({
@@ -240,7 +314,8 @@ export async function handleCheckout(
 
     const { error: itemsError } = await supabase.from('order_items').insert(itemRows);
     if (itemsError) {
-      throw new Error(`Gagal menyimpan item pesanan: ${itemsError.message}`);
+      console.error('Order items insert failed:', itemsError.code, itemsError.message);
+      return { status: 500, body: { error: 'Gagal menyimpan item pesanan. Sila cuba sebentar lagi.' } };
     }
 
     if (payload.saveToProfile) {
@@ -268,15 +343,32 @@ export async function handleCheckout(
       },
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Ralat memproses pesanan.';
-    return { status: 400, body: { error: message } };
+    if (err instanceof ClientValidationError) {
+      return { status: 400, body: { error: err.message } };
+    }
+    const safeQuoteMessage =
+      err instanceof Error && err.message.startsWith('Produk') ? err.message : null;
+    if (safeQuoteMessage) {
+      return { status: 400, body: { error: safeQuoteMessage } };
+    }
+    console.error('Checkout error:', err);
+    return { status: 400, body: { error: 'Data pesanan tidak sah atau gagal diproses.' } };
   }
 }
 
-export async function handleNewsletterSubscribe(body: unknown): Promise<HandlerResult> {
+export async function handleNewsletterSubscribe(
+  body: unknown,
+  meta?: RequestMeta
+): Promise<HandlerResult> {
+  if (!isOriginAllowed(meta)) {
+    return { status: 403, body: { error: 'Origin permintaan tidak dibenarkan.' } };
+  }
+  const limited = checkRateLimit('newsletter', meta?.ip, 10, 60_000);
+  if (limited) return limited;
+
   try {
     const data = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-    const email = String(data.email || '').trim().toLowerCase().slice(0, 160);
+    const email = sanitizeText(data.email, 160).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return { status: 400, body: { error: 'Sila masukkan alamat emel yang sah.' } };
     }
@@ -287,19 +379,27 @@ export async function handleNewsletterSubscribe(body: unknown): Promise<HandlerR
       .upsert({ email }, { onConflict: 'email', ignoreDuplicates: true });
 
     if (error) {
-      return { status: 400, body: { error: error.message } };
+      console.error('Newsletter insert failed:', error.code, error.message);
+      return { status: 500, body: { error: 'Gagal mendaftarkan emel buat masa ini.' } };
     }
 
     return { status: 200, body: { ok: true, subscribed: true, email } };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Gagal melanggan buletin.';
-    return { status: 500, body: { error: message } };
+    console.error('Newsletter handler error:', err);
+    return { status: 500, body: { error: 'Gagal melanggan buletin.' } };
   }
 }
 
 export async function handleAdminListOrders(
-  authHeader: string | null | undefined
+  authHeader: string | null | undefined,
+  meta?: RequestMeta
 ): Promise<HandlerResult> {
+  if (!isOriginAllowed(meta)) {
+    return { status: 403, body: { error: 'Origin permintaan tidak dibenarkan.' } };
+  }
+  const limited = checkRateLimit('admin-read', meta?.ip, 60, 60_000);
+  if (limited) return limited;
+
   try {
     const auth = await requireAuthenticatedUser(authHeader);
     if (auth.error || !auth.user) {
@@ -320,7 +420,8 @@ export async function handleAdminListOrders(
     ]);
 
     if (ordersRes.error) {
-      return { status: 500, body: { error: ordersRes.error.message } };
+      console.error('Admin orders fetch error:', ordersRes.error.code, ordersRes.error.message);
+      return { status: 500, body: { error: 'Gagal memuatkan senarai pesanan.' } };
     }
 
     const orders = ordersRes.data || [];
@@ -356,15 +457,22 @@ export async function handleAdminListOrders(
       },
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Gagal memuatkan data admin.';
-    return { status: 500, body: { error: message } };
+    console.error('Admin list error:', err);
+    return { status: 500, body: { error: 'Gagal memuatkan data admin.' } };
   }
 }
 
 export async function handleAdminUpdateOrderStatus(
   body: unknown,
-  authHeader: string | null | undefined
+  authHeader: string | null | undefined,
+  meta?: RequestMeta
 ): Promise<HandlerResult> {
+  if (!isOriginAllowed(meta)) {
+    return { status: 403, body: { error: 'Origin permintaan tidak dibenarkan.' } };
+  }
+  const limited = checkRateLimit('admin-write', meta?.ip, 30, 60_000);
+  if (limited) return limited;
+
   try {
     const auth = await requireAuthenticatedUser(authHeader);
     if (auth.error || !auth.user) {
@@ -375,8 +483,8 @@ export async function handleAdminUpdateOrderStatus(
     }
 
     const data = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-    const orderId = String(data.orderId || '').trim();
-    const status = String(data.status || '').trim() as OrderStatus;
+    const orderId = sanitizeText(data.orderId, 48);
+    const status = sanitizeText(data.status, 32) as OrderStatus;
 
     if (!orderId) {
       return { status: 400, body: { error: 'ID pesanan diperlukan.' } };
@@ -394,12 +502,13 @@ export async function handleAdminUpdateOrderStatus(
       .single();
 
     if (error) {
-      return { status: 400, body: { error: error.message } };
+      console.error('Admin order status update failed:', error.code, error.message);
+      return { status: 400, body: { error: 'Pesanan tidak dijumpai atau gagal dikemas kini.' } };
     }
 
     return { status: 200, body: { order: updated } };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Gagal mengemas kini status pesanan.';
-    return { status: 500, body: { error: message } };
+    console.error('Admin update error:', err);
+    return { status: 500, body: { error: 'Gagal mengemas kini status pesanan.' } };
   }
 }

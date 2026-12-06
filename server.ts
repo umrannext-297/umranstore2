@@ -9,12 +9,23 @@ import {
   handleHealth,
   handleNewsletterSubscribe,
   handleQuote,
+  type RequestMeta,
 } from './server/handlers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+
+function extractMeta(req: express.Request): RequestMeta {
+  const fwd = req.headers['x-forwarded-for'];
+  const ip = Array.isArray(fwd) ? fwd[0] : fwd?.split(',')[0]?.trim() || req.ip || null;
+  return {
+    ip,
+    origin: typeof req.headers.origin === 'string' ? req.headers.origin : null,
+    host: typeof req.headers.host === 'string' ? req.headers.host : null,
+  };
+}
 
 async function createServer() {
   const app = express();
@@ -26,27 +37,31 @@ async function createServer() {
   });
 
   app.post('/api/payments/quote', (req, res) => {
-    const result = handleQuote(req.body);
+    const result = handleQuote(req.body, extractMeta(req));
     res.status(result.status).json(result.body);
   });
 
   app.post('/api/payments/prototype-checkout', async (req, res) => {
-    const result = await handleCheckout(req.body, req.headers.authorization);
+    const result = await handleCheckout(req.body, req.headers.authorization, extractMeta(req));
     res.status(result.status).json(result.body);
   });
 
   app.post('/api/newsletter', async (req, res) => {
-    const result = await handleNewsletterSubscribe(req.body);
+    const result = await handleNewsletterSubscribe(req.body, extractMeta(req));
     res.status(result.status).json(result.body);
   });
 
   app.get('/api/admin/orders', async (req, res) => {
-    const result = await handleAdminListOrders(req.headers.authorization);
+    const result = await handleAdminListOrders(req.headers.authorization, extractMeta(req));
     res.status(result.status).json(result.body);
   });
 
   app.patch('/api/admin/orders', async (req, res) => {
-    const result = await handleAdminUpdateOrderStatus(req.body, req.headers.authorization);
+    const result = await handleAdminUpdateOrderStatus(
+      req.body,
+      req.headers.authorization,
+      extractMeta(req)
+    );
     res.status(result.status).json(result.body);
   });
 

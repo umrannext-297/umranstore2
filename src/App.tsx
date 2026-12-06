@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PRODUCTS, Product } from './data/products';
 import { CurrencyCode } from './utils/currency';
 import { AnnouncementBar } from './components/AnnouncementBar';
@@ -13,10 +13,11 @@ import { Footer } from './components/Footer';
 import { CartDrawer, CartItem } from './components/CartDrawer';
 import { QuickViewModal } from './components/QuickViewModal';
 import { AuthAccountModal, type AccountModalTab } from './components/AuthAccountModal';
-import { AuthProvider } from './context/AuthContext';
-import { Check } from 'lucide-react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { Check, ShieldAlert, ShieldCheck, ArrowLeft } from 'lucide-react';
 
 function UmranStoreContent() {
+  const { user, isAdmin, loading } = useAuth();
   const [currency, setCurrency] = useState<CurrencyCode>('BND');
   const [cartItems, setCartItems] = useState<CartItem[]>([
     {
@@ -33,6 +34,30 @@ function UmranStoreContent() {
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isAdminRoute, setIsAdminRoute] = useState(
+    () => typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminRoute(window.location.pathname.startsWith('/admin'));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (isAdminRoute && !loading && user && isAdmin) {
+      setAuthModalTab('admin');
+      setIsAuthModalOpen(true);
+    }
+  }, [isAdminRoute, loading, user, isAdmin]);
+
+  const leaveAdminRoute = () => {
+    window.history.pushState({}, '', '/');
+    setIsAdminRoute(false);
+    setIsAuthModalOpen(false);
+  };
 
   const openAccountModal = (tab: AccountModalTab = 'profile') => {
     setAuthModalTab(tab);
@@ -106,7 +131,7 @@ function UmranStoreContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#181715] flex flex-col font-sans selection:bg-[#4A3B32] selection:text-[#FAF9F6]">
+    <div className="min-h-screen overflow-x-hidden bg-[#FAF9F6] text-[#181715] flex flex-col font-sans selection:bg-[#4A3B32] selection:text-[#FAF9F6]">
       <AnnouncementBar />
 
       <Navbar
@@ -117,6 +142,83 @@ function UmranStoreContent() {
         onScrollToGuide={() => scrollToSection('shopping-guide-section')}
         onScrollToLookbook={() => scrollToSection('lookbook-section')}
       />
+
+      {isAdminRoute && (
+        <section className="max-w-3xl w-full mx-auto my-12 px-6">
+          <div className="bg-[#F3EFEA] border border-[#181715] p-6 sm:p-8 space-y-4 font-mono-code text-xs shadow-lg">
+            {loading ? (
+              <div className="text-[#4A3B32] uppercase font-bold">Mengesahkan akses admin...</div>
+            ) : !user ? (
+              <>
+                <div className="flex items-center gap-2 text-[#181715] font-black text-base uppercase">
+                  <ShieldAlert className="w-5 h-5 text-[#4A3B32]" />
+                  <span>401 · Akses /admin Terhad</span>
+                </div>
+                <p className="text-[#4A3B32] leading-relaxed">
+                  Halaman ini khusus untuk pentadbir UmranStore. Sila log masuk dengan akaun admin yang sah.
+                </p>
+                <div className="flex flex-wrap gap-3 pt-1">
+                  <button
+                    onClick={() => openAccountModal('profile')}
+                    className="px-5 py-2.5 bg-[#181715] text-[#FAF9F6] font-bold uppercase cursor-pointer hover:bg-[#3B2F28]"
+                  >
+                    Log Masuk Admin
+                  </button>
+                  <button
+                    onClick={leaveAdminRoute}
+                    className="px-5 py-2.5 border border-[#181715] text-[#181715] font-bold uppercase cursor-pointer hover:bg-[#FAF9F6] flex items-center gap-1.5"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Kembali ke Kedai</span>
+                  </button>
+                </div>
+              </>
+            ) : !isAdmin ? (
+              <>
+                <div className="flex items-center gap-2 text-red-800 font-black text-base uppercase">
+                  <ShieldAlert className="w-5 h-5" />
+                  <span>403 · Akses Ditolak (Bukan Admin)</span>
+                </div>
+                <p className="text-[#4A3B32] leading-relaxed">
+                  Akaun <strong>{user.email}</strong> tidak mempunyai peranan admin untuk mengakses halaman <code>/admin</code>.
+                </p>
+                <button
+                  onClick={leaveAdminRoute}
+                  className="px-5 py-2.5 bg-[#181715] text-[#FAF9F6] font-bold uppercase cursor-pointer hover:bg-[#3B2F28] inline-flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Kembali ke Kedai</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 text-[#181715] font-black text-base uppercase">
+                  <ShieldCheck className="w-5 h-5 text-[#485E4B]" />
+                  <span>Panel Admin UmranStore</span>
+                </div>
+                <p className="text-[#4A3B32]">
+                  Log masuk disahkan sebagai admin (<strong>{user.email}</strong>).
+                </p>
+                <div className="flex flex-wrap gap-3 pt-1">
+                  <button
+                    onClick={() => openAccountModal('admin')}
+                    className="px-5 py-2.5 bg-[#181715] text-[#F3E398] font-bold uppercase cursor-pointer hover:bg-[#3B2F28]"
+                  >
+                    Buka Panel Admin
+                  </button>
+                  <button
+                    onClick={leaveAdminRoute}
+                    className="px-5 py-2.5 border border-[#181715] text-[#181715] font-bold uppercase cursor-pointer hover:bg-[#FAF9F6] flex items-center gap-1.5"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Lihat Kedai</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       <main className="flex-1">
         <HeroSection
