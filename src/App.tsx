@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { PRODUCTS, Product } from './data/products';
 import { CurrencyCode } from './utils/currency';
 import { AnnouncementBar } from './components/AnnouncementBar';
@@ -13,12 +13,52 @@ import { Footer } from './components/Footer';
 import { CartDrawer, CartItem } from './components/CartDrawer';
 import { QuickViewModal } from './components/QuickViewModal';
 import { AuthAccountModal, type AccountModalTab } from './components/AuthAccountModal';
+import { AdminConsole } from './components/AdminConsole';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { Check, ShieldAlert, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { supabase, type DbProductRecord } from './lib/supabase';
+import { Check, ShieldAlert, ArrowLeft } from 'lucide-react';
+
+function mapDbProductToProduct(row: DbProductRecord): Product {
+  const staticMatch = PRODUCTS.find((p) => p.id === row.id || p.code === row.code);
+  const sizeEntries = Object.entries(row.size_stocks || {});
+  const totalStock = sizeEntries.reduce((acc, [, qty]) => acc + Number(qty || 0), 0);
+  const sizes = sizeEntries.length > 0 ? sizeEntries.map(([sz]) => sz) : ['S', 'M', 'L'];
+
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    jpName: row.jp_name || staticMatch?.jpName || 'ウムラン・コレクション',
+    category: (row.category as Product['category']) || 'muslimah',
+    price: Number(row.price_bnd),
+    originalPrice: row.original_price_bnd ? Number(row.original_price_bnd) : staticMatch?.originalPrice,
+    tag: row.tag || staticMatch?.tag,
+    gsm: row.gsm ?? staticMatch?.gsm ?? 240,
+    rating: staticMatch?.rating ?? 4.9,
+    reviewsCount: staticMatch?.reviewsCount ?? 42,
+    description: row.description || staticMatch?.description || '',
+    malayHighlight: row.malay_highlight || staticMatch?.malayHighlight || row.description || '',
+    syariatNotes:
+      row.syariat_notes || staticMatch?.syariatNotes || 'Potongan longgar · Kain tebal zero-sheer',
+    fitAdvice: row.fit_advice || staticMatch?.fitAdvice || 'Potongan relaxed modest.',
+    modelInfo: row.model_info || staticMatch?.modelInfo || '',
+    colors:
+      Array.isArray(row.colors) && row.colors.length > 0
+        ? row.colors
+        : [{ name: 'Earth Brown', hex: '#4A3B32' }],
+    sizes,
+    inStock: row.in_stock && totalStock > 0,
+    stockCount: totalStock || staticMatch?.stockCount || 10,
+    image: row.image_urls?.[0] || staticMatch?.image || PRODUCTS[0].image,
+    graphicType:
+      (row.graphic_type as Product['graphicType']) || staticMatch?.graphicType || 'blouse',
+  };
+}
 
 function UmranStoreContent() {
   const { user, isAdmin, loading } = useAuth();
   const [currency, setCurrency] = useState<CurrencyCode>('BND');
+  const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [cartItems, setCartItems] = useState<CartItem[]>([
     {
       id: 'init-1',
@@ -38,6 +78,22 @@ function UmranStoreContent() {
     () => typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')
   );
 
+  const loadCatalogFromSupabase = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('products')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      const mapped = (data as DbProductRecord[]).map(mapDbProductToProduct);
+      setProducts(mapped);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCatalogFromSupabase();
+  }, [loadCatalogFromSupabase]);
+
   useEffect(() => {
     const onPopState = () => {
       setIsAdminRoute(window.location.pathname.startsWith('/admin'));
@@ -46,12 +102,11 @@ function UmranStoreContent() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  useEffect(() => {
-    if (isAdminRoute && !loading && user && isAdmin) {
-      setAuthModalTab('admin');
-      setIsAuthModalOpen(true);
-    }
-  }, [isAdminRoute, loading, user, isAdmin]);
+  const openAdminRoute = () => {
+    window.history.pushState({}, '', '/admin');
+    setIsAdminRoute(true);
+    setIsAuthModalOpen(false);
+  };
 
   const leaveAdminRoute = () => {
     window.history.pushState({}, '', '/');
@@ -60,6 +115,10 @@ function UmranStoreContent() {
   };
 
   const openAccountModal = (tab: AccountModalTab = 'profile') => {
+    if (tab === 'admin' && isAdmin) {
+      openAdminRoute();
+      return;
+    }
     setAuthModalTab(tab);
     setIsAuthModalOpen(true);
   };
@@ -68,7 +127,6 @@ function UmranStoreContent() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
-
 
   const handleAddToCart = (product: Product, size: string, color: string) => {
     setCartItems((prev) => {
@@ -130,6 +188,25 @@ function UmranStoreContent() {
     scrollToSection('catalog-section');
   };
 
+  // Full-page Admin Console when on /admin and authenticated as admin
+  if (isAdminRoute && !loading && user && isAdmin) {
+    return (
+      <>
+        <AdminConsole
+          onBackToStore={leaveAdminRoute}
+          onCatalogUpdated={() => void loadCatalogFromSupabase()}
+          onShowToast={showToast}
+        />
+        {toastMessage && (
+          <div className="fixed bottom-6 right-6 z-50 bg-[#261F1B] text-[#FAF9F6] px-4 py-3 text-xs font-mono-code border border-[#F3E398]/30 shadow-2xl flex items-center gap-3">
+            <Check className="w-4 h-4 text-[#F3E398]" />
+            <span>{toastMessage}</span>
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#FAF9F6] text-[#181715] flex flex-col font-sans selection:bg-[#4A3B32] selection:text-[#FAF9F6]">
       <AnnouncementBar />
@@ -173,7 +250,7 @@ function UmranStoreContent() {
                   </button>
                 </div>
               </>
-            ) : !isAdmin ? (
+            ) : (
               <>
                 <div className="flex items-center gap-2 text-red-800 font-black text-base uppercase">
                   <ShieldAlert className="w-5 h-5" />
@@ -190,31 +267,6 @@ function UmranStoreContent() {
                   <span>Kembali ke Kedai</span>
                 </button>
               </>
-            ) : (
-              <>
-                <div className="flex items-center gap-2 text-[#181715] font-black text-base uppercase">
-                  <ShieldCheck className="w-5 h-5 text-[#485E4B]" />
-                  <span>Panel Admin UmranStore</span>
-                </div>
-                <p className="text-[#4A3B32]">
-                  Log masuk disahkan sebagai admin (<strong>{user.email}</strong>).
-                </p>
-                <div className="flex flex-wrap gap-3 pt-1">
-                  <button
-                    onClick={() => openAccountModal('admin')}
-                    className="px-5 py-2.5 bg-[#181715] text-[#F3E398] font-bold uppercase cursor-pointer hover:bg-[#3B2F28]"
-                  >
-                    Buka Panel Admin
-                  </button>
-                  <button
-                    onClick={leaveAdminRoute}
-                    className="px-5 py-2.5 border border-[#181715] text-[#181715] font-bold uppercase cursor-pointer hover:bg-[#FAF9F6] flex items-center gap-1.5"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Lihat Kedai</span>
-                  </button>
-                </div>
-              </>
             )}
           </div>
         </section>
@@ -225,7 +277,7 @@ function UmranStoreContent() {
           onExploreClick={() => scrollToSection('catalog-section')}
           onGuideClick={() => scrollToSection('shopping-guide-section')}
           onQuickView={(p) => setQuickViewProduct(p)}
-          featuredProduct={PRODUCTS[0]}
+          featuredProduct={products[0] || PRODUCTS[0]}
           currency={currency}
         />
 
@@ -237,7 +289,7 @@ function UmranStoreContent() {
         />
 
         <ProductCatalog
-          products={PRODUCTS}
+          products={products}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           onQuickView={(p) => setQuickViewProduct(p)}
@@ -278,6 +330,7 @@ function UmranStoreContent() {
         initialTab={authModalTab}
         currency={currency}
         onShowToast={showToast}
+        onOpenAdminConsole={openAdminRoute}
       />
 
       <QuickViewModal

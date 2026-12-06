@@ -3,7 +3,10 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  handleAdminInsights,
   handleAdminListOrders,
+  handleAdminProducts,
+  handleAdminPromos,
   handleAdminUpdateOrderStatus,
   handleCheckout,
   handleHealth,
@@ -29,15 +32,15 @@ function extractMeta(req: express.Request): RequestMeta {
 
 async function createServer() {
   const app = express();
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
     const result = handleHealth();
     res.status(result.status).json(result.body);
   });
 
-  app.post('/api/payments/quote', (req, res) => {
-    const result = handleQuote(req.body, extractMeta(req));
+  app.post('/api/payments/quote', async (req, res) => {
+    const result = await handleQuote(req.body, extractMeta(req));
     res.status(result.status).json(result.body);
   });
 
@@ -58,6 +61,36 @@ async function createServer() {
 
   app.patch('/api/admin/orders', async (req, res) => {
     const result = await handleAdminUpdateOrderStatus(
+      req.body,
+      req.headers.authorization,
+      extractMeta(req)
+    );
+    res.status(result.status).json(result.body);
+  });
+
+  app.all('/api/admin/products', async (req, res) => {
+    const result = await handleAdminProducts(
+      req.method,
+      req.body,
+      req.headers.authorization,
+      extractMeta(req)
+    );
+    res.status(result.status).json(result.body);
+  });
+
+  app.all('/api/admin/promos', async (req, res) => {
+    const result = await handleAdminPromos(
+      req.method,
+      req.body,
+      req.headers.authorization,
+      extractMeta(req)
+    );
+    res.status(result.status).json(result.body);
+  });
+
+  app.all('/api/admin/insights', async (req, res) => {
+    const result = await handleAdminInsights(
+      req.method,
       req.body,
       req.headers.authorization,
       extractMeta(req)

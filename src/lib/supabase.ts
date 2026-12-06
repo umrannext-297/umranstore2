@@ -55,6 +55,54 @@ export interface OrderRecord {
   items?: OrderItemRecord[];
 }
 
+export interface DbProductRecord {
+  id: string;
+  code: string;
+  name: string;
+  jp_name: string;
+  category: string;
+  subcategory: string;
+  fabric: string;
+  fit_scale: string;
+  price_bnd: number;
+  original_price_bnd: number | null;
+  tag: string | null;
+  gsm: number | null;
+  description: string;
+  malay_highlight: string;
+  syariat_notes: string;
+  fit_advice: string;
+  model_info: string;
+  colors: { name: string; hex: string }[];
+  size_stocks: Record<string, number>;
+  image_urls: string[];
+  graphic_type: string;
+  in_stock: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PromoRecord {
+  code: string;
+  title: string;
+  discount_type: 'percent' | 'fixed';
+  discount_value: number;
+  min_subtotal_bnd: number;
+  is_active: boolean;
+  created_at?: string;
+}
+
+export interface SalesInsightRecord {
+  id: string;
+  period_label: string;
+  scope_label: string;
+  summary_text: string;
+  improvements_text: string;
+  recommendations_text: string;
+  metrics_snapshot: Record<string, unknown>;
+  created_at: string;
+}
+
 export function isAdminFromUser(user: User | null | undefined): boolean {
   return Boolean(user?.app_metadata && user.app_metadata.role === 'admin');
 }

@@ -3,6 +3,7 @@ import { Product } from '../data/products';
 import { ProductImage } from './ProductImage';
 import { CurrencyCode, formatPrice } from '../utils/currency';
 import { useAuth } from '../context/AuthContext';
+import { supabase } from '../lib/supabase';
 import {
   X,
   Trash2,
@@ -121,10 +122,34 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     Math.round((subtotalBND / freeShippingThresholdBND) * 100)
   );
 
-  const handleApplyVoucher = (e: React.FormEvent) => {
+  const handleApplyVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
     setVoucherError('');
     const code = voucherCode.trim().toUpperCase();
+    if (!code) return;
+
+    const { data: promo } = await supabase
+      .from('promos')
+      .select('code, discount_type, discount_value, min_subtotal_bnd, is_active')
+      .eq('code', code)
+      .eq('is_active', true)
+      .maybeSingle();
+
+    if (promo) {
+      if (subtotalBND < Number(promo.min_subtotal_bnd || 0)) {
+        setVoucherError(
+          `Minimum belanja BND ${promo.min_subtotal_bnd} diperlukan untuk kod "${promo.code}".`
+        );
+        return;
+      }
+      setAppliedVoucher({
+        code: String(promo.code),
+        discount: Number(promo.discount_value),
+        type: promo.discount_type === 'percent' ? 'percent' : 'fixed',
+      });
+      setVoucherCode('');
+      return;
+    }
 
     if (code === 'GENZ10') {
       setAppliedVoucher({ code: 'GENZ10', discount: 10, type: 'percent' });

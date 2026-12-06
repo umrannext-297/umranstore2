@@ -18,6 +18,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
+  signInWithGoogle: () => Promise<{ error?: string }>;
   signUp: (params: SignUpParams) => Promise<{ error?: string; needsEmailConfirmation?: boolean }>;
   signOut: () => Promise<void>;
   saveProfile: (updates: {
@@ -54,12 +55,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    // Create initial profile row from auth metadata if not created yet
     const meta = (activeUser.user_metadata || {}) as Record<string, unknown>;
+    const fullName =
+      typeof meta.full_name === 'string'
+        ? meta.full_name
+        : typeof meta.name === 'string'
+        ? meta.name
+        : '';
+
     const initialRow = {
       id: activeUser.id,
       email: activeUser.email || '',
-      full_name: typeof meta.full_name === 'string' ? meta.full_name : '',
+      full_name: fullName,
       phone: typeof meta.phone === 'string' ? meta.phone : '',
       default_address: typeof meta.default_address === 'string' ? meta.default_address : '',
       preferred_shipping: 'brunei-muara' as ShippingOption,
@@ -113,6 +120,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     if (data.user) {
       await ensureAndLoadProfile(data.user);
+    }
+    return {};
+  };
+
+  const signInWithGoogle = async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin + window.location.pathname,
+      },
+    });
+    if (error) {
+      if (error.message.toLowerCase().includes('provider is not enabled')) {
+        return {
+          error:
+            'Log masuk Google belum diaktifkan di papan pemuka Supabase (Authentication → Providers → Google). Sila guna emel & kata laluan atau aktifkan Google OAuth terlebih dahulu.',
+        };
+      }
+      return { error: error.message };
     }
     return {};
   };
@@ -208,6 +234,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAdmin,
         loading,
         signIn,
+        signInWithGoogle,
         signUp,
         signOut,
         saveProfile,
