@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Product } from '../data/products';
 import { ProductImage } from './ProductImage';
 import { CurrencyCode, formatPrice } from '../utils/currency';
+import { useAuth } from '../context/AuthContext';
 import {
   X,
   Trash2,
@@ -13,6 +14,7 @@ import {
   Lock,
   CreditCard,
   Globe,
+  UserCheck,
 } from 'lucide-react';
 
 export interface CartItem {
@@ -30,6 +32,7 @@ interface CartDrawerProps {
   onUpdateQuantity: (id: string, delta: number) => void;
   onRemoveItem: (id: string) => void;
   onClearCart: () => void;
+  onOpenAuth: () => void;
   currency: CurrencyCode;
 }
 
@@ -40,8 +43,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
+  onOpenAuth,
   currency,
 }) => {
+  const { user, session, profile, refreshProfile } = useAuth();
   const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState<{
     code: string;
@@ -64,6 +69,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [demoCardBrand, setDemoCardBrand] = useState<'Visa ···· 4242' | 'Mastercard ···· 8819'>(
     'Visa ···· 4242'
   );
+  const [saveToProfile, setSaveToProfile] = useState(true);
+  const [authGateNotice, setAuthGateNotice] = useState(false);
+
+  useEffect(() => {
+    if (profile) {
+      setCustomerName((prev) => prev || profile.full_name || '');
+      setCustomerPhone((prev) => prev || profile.phone || '');
+      setCustomerAddress((prev) => prev || profile.default_address || '');
+      if (profile.preferred_shipping) {
+        setShippingOption(profile.preferred_shipping);
+      }
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    if (user) {
+      setAuthGateNotice(false);
+    }
+  }, [user]);
 
   if (!isOpen) return null;
 
@@ -117,12 +141,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   };
 
   const submitPrototypeCheckout = async () => {
+    if (!user || !session?.access_token) {
+      setFormError('Anda mesti log masuk atau daftar akaun sebelum menyelesaikan pesanan.');
+      setAuthGateNotice(true);
+      setIsCheckingOut(false);
+      setGatewayStep('form');
+      return;
+    }
+
     setIsSubmitting(true);
     setFormError('');
     try {
       const res = await fetch('/api/payments/prototype-checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: JSON.stringify({
           items: items.map((item) => ({
             id: item.product.id,
@@ -134,6 +169,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           shippingOption,
           gateway: paymentMethod,
           voucherCode: appliedVoucher?.code,
+          saveToProfile,
           customer: {
             name: customerName.trim(),
             phone: customerPhone.trim(),
@@ -153,6 +189,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         return;
       }
 
+      if (saveToProfile) {
+        await refreshProfile();
+      }
+
       setConfirmedOrderId(data.quote?.orderId || 'UMR-BN');
       setGatewayStep('success');
     } catch {
@@ -160,6 +200,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleProceedToCheckout = () => {
+    if (!user || !session?.access_token) {
+      setAuthGateNotice(true);
+      return;
+    }
+    setAuthGateNotice(false);
+    setIsCheckingOut(true);
   };
 
   const handleFormContinue = async (e: React.FormEvent) => {
@@ -585,6 +634,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
               </div>
 
+              <label className="flex items-center gap-2 p-2.5 bg-[#F3EFEA] border border-[#181715]/15 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={saveToProfile}
+                  onChange={(e) => setSaveToProfile(e.target.checked)}
+                  className="accent-[#181715]"
+                />
+                <span className="text-[11px] text-[#181715]">
+                  Simpan maklumat penghantaran ini ke profil saya
+                </span>
+              </label>
+
               <div className="pt-2 flex gap-2">
                 <button
                   type="button"
@@ -748,11 +809,34 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </div>
             </div>
 
+            {authGateNotice && !user && (
+              <div className="p-3 bg-[#F3E398]/45 border border-[#181715] text-xs font-mono-code space-y-2.5">
+                <div className="flex items-start gap-2 text-[#181715]">
+                  <UserCheck className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="block uppercase">Daftar / Log Masuk Diperlukan</strong>
+                    <span className="text-[11px] text-[#4A3B32]">
+                      Pengguna yang belum mendaftar tidak boleh menyelesaikan checkout. Sila log masuk atau daftar akaun terlebih dahulu.
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  className="w-full py-2.5 bg-[#181715] text-[#FAF9F6] font-bold uppercase tracking-wider hover:bg-[#3B2F28] transition-colors cursor-pointer"
+                >
+                  Log Masuk / Daftar Sekarang
+                </button>
+              </div>
+            )}
+
             <button
-              onClick={() => setIsCheckingOut(true)}
+              onClick={handleProceedToCheckout}
               className="w-full py-3.5 px-4 bg-[#181715] text-[#FAF9F6] hover:bg-[#3B2F28] text-xs font-bold font-mono-code uppercase tracking-widest flex items-center justify-center gap-2 border border-[#181715] transition-all cursor-pointer active:scale-98"
             >
-              <span>Teruskan Ke Pembayaran</span>
+              <span>
+                {user ? 'Teruskan Ke Pembayaran' : 'Log Masuk untuk Checkout'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
 

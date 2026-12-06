@@ -10,11 +10,31 @@ interface FooterProps {
 export const Footer: React.FC<FooterProps> = ({ currency, onCurrencyChange }) => {
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [subscribeError, setSubscribeError] = useState('');
 
-  const handleSubscribe = (e: React.FormEvent) => {
+  const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email) return;
-    setSubscribed(true);
+    setSubmitting(true);
+    setSubscribeError('');
+    try {
+      const res = await fetch('/api/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setSubscribeError(data.error || 'Gagal melanggan buletin.');
+        return;
+      }
+      setSubscribed(true);
+    } catch {
+      setSubscribeError('Ralat sambungan pelayan.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -48,22 +68,28 @@ export const Footer: React.FC<FooterProps> = ({ currency, onCurrencyChange }) =>
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleSubscribe} className="flex gap-2">
-                <input
-                  type="email"
-                  required
-                  placeholder="Masukkan emel anda..."
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="flex-1 px-4 py-3 bg-[#1B1613] text-xs font-mono-code border border-white/20 focus:border-[#F3E398] focus:outline-none placeholder:text-[#FAF9F6]/40"
-                />
-                <button
-                  type="submit"
-                  className="px-6 py-3 bg-[#F3E398] text-[#181715] hover:bg-[#EBDA82] text-xs font-mono-code font-bold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-2 shrink-0"
-                >
-                  <span>Langgan</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+              <form onSubmit={handleSubscribe} className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    required
+                    placeholder="Masukkan emel anda..."
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="flex-1 px-4 py-3 bg-[#1B1613] text-xs font-mono-code border border-white/20 focus:border-[#F3E398] focus:outline-none placeholder:text-[#FAF9F6]/40"
+                  />
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-6 py-3 bg-[#F3E398] text-[#181715] hover:bg-[#EBDA82] text-xs font-mono-code font-bold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-2 shrink-0 disabled:opacity-60"
+                  >
+                    <span>{submitting ? 'Menghantar...' : 'Langgan'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {subscribeError && (
+                  <p className="text-[11px] font-mono-code text-red-300">{subscribeError}</p>
+                )}
               </form>
             )}
           </div>

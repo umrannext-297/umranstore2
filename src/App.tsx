@@ -12,9 +12,11 @@ import { SocialReviews } from './components/SocialReviews';
 import { Footer } from './components/Footer';
 import { CartDrawer, CartItem } from './components/CartDrawer';
 import { QuickViewModal } from './components/QuickViewModal';
+import { AuthAccountModal, type AccountModalTab } from './components/AuthAccountModal';
+import { AuthProvider } from './context/AuthContext';
 import { Check } from 'lucide-react';
 
-export default function App() {
+function UmranStoreContent() {
   const [currency, setCurrency] = useState<CurrencyCode>('BND');
   const [cartItems, setCartItems] = useState<CartItem[]>([
     {
@@ -26,9 +28,16 @@ export default function App() {
     },
   ]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalTab, setAuthModalTab] = useState<AccountModalTab>('profile');
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const openAccountModal = (tab: AccountModalTab = 'profile') => {
+    setAuthModalTab(tab);
+    setIsAuthModalOpen(true);
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -103,6 +112,7 @@ export default function App() {
       <Navbar
         cartCount={totalCartCount}
         onOpenCart={() => setIsCartOpen(true)}
+        onOpenAccount={openAccountModal}
         onSelectCategory={handleCategoryNav}
         onScrollToGuide={() => scrollToSection('shopping-guide-section')}
         onScrollToLookbook={() => scrollToSection('lookbook-section')}
@@ -153,7 +163,19 @@ export default function App() {
         onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={handleRemoveItem}
         onClearCart={handleClearCart}
+        onOpenAuth={() => {
+          setIsCartOpen(false);
+          openAccountModal('profile');
+        }}
         currency={currency}
+      />
+
+      <AuthAccountModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        initialTab={authModalTab}
+        currency={currency}
+        onShowToast={showToast}
       />
 
       <QuickViewModal
@@ -176,5 +198,13 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <UmranStoreContent />
+    </AuthProvider>
   );
 }

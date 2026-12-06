@@ -1,9 +1,12 @@
 import React from 'react';
-import { ShoppingBag } from 'lucide-react';
+import { ShoppingBag, User, ShieldCheck } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import type { AccountModalTab } from './AuthAccountModal';
 
 interface NavbarProps {
   cartCount: number;
   onOpenCart: () => void;
+  onOpenAccount: (tab?: AccountModalTab) => void;
   onSelectCategory: (category: string) => void;
   onScrollToGuide: () => void;
   onScrollToLookbook: () => void;
@@ -12,10 +15,16 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({
   cartCount,
   onOpenCart,
+  onOpenAccount,
   onSelectCategory,
   onScrollToGuide,
   onScrollToLookbook,
 }) => {
+  const { user, profile, isAdmin } = useAuth();
+  const displayName = profile?.full_name?.trim()
+    ? profile.full_name.trim().split(' ')[0]
+    : user?.email?.split('@')[0];
+
   return (
     <header className="sticky top-0 z-40 bg-[#FAF9F6]/95 backdrop-blur-md border-b border-[#181715]/10 px-6 lg:px-12 py-4 flex items-center justify-between gap-8 transition-all">
       {/* Zone 1: Single-element Brand Wordmark */}
@@ -60,8 +69,28 @@ export const Navbar: React.FC<NavbarProps> = ({
         </button>
       </nav>
 
-      {/* Zone 3: 1 primary action */}
-      <div className="flex items-center gap-3 shrink-0">
+      {/* Zone 3: Account, Admin (if admin), and Cart actions */}
+      <div className="flex items-center gap-2.5 shrink-0">
+        {isAdmin && (
+          <button
+            onClick={() => onOpenAccount('admin')}
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-[#181715] bg-[#F3E398] hover:bg-[#EBDA82] transition-all cursor-pointer whitespace-nowrap shrink-0 border border-[#181715]"
+            aria-label="Panel Admin"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span className="hidden sm:inline">Admin</span>
+          </button>
+        )}
+
+        <button
+          onClick={() => onOpenAccount('profile')}
+          className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-[#181715] bg-[#FAF9F6] hover:bg-[#F3EFEA] transition-all cursor-pointer whitespace-nowrap shrink-0 border border-[#181715]"
+          aria-label={user ? 'Akaun Saya' : 'Log Masuk / Daftar'}
+        >
+          <User className="w-4 h-4" />
+          <span className="hidden sm:inline">{user ? displayName || 'Profil' : 'Log Masuk'}</span>
+        </button>
+
         <button
           onClick={onOpenCart}
           className="flex items-center gap-2.5 px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#FAF9F6] bg-[#181715] hover:bg-[#3B2F28] transition-all cursor-pointer whitespace-nowrap shrink-0 border border-[#181715] active:scale-95"
