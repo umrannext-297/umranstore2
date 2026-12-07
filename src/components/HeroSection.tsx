@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Sparkles, Eye } from 'lucide-react';
 import { Product, PRODUCTS, HERO_EDITORIAL_IMAGE } from '../data/products';
 import { CurrencyCode, formatPrice } from '../utils/currency';
+import { ProductImage } from './ProductImage';
 
 interface HeroSectionProps {
   onExploreClick: () => void;
   onGuideClick: () => void;
-  onQuickView: (product: Product) => void;
+  onQuickView: (product: Product, selectedColor?: { name: string; hex: string }) => void;
   featuredProduct: Product;
   currency: CurrencyCode;
 }
@@ -19,6 +20,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 }) => {
   const [activeHotspot, setActiveHotspot] = useState<number>(1);
   const [imgError, setImgError] = useState(false);
+  const [showCampaignPhoto, setShowCampaignPhoto] = useState(true);
 
   const outfitPoints = [
     {
@@ -49,6 +51,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
   const activePoint = outfitPoints.find((p) => p.id === activeHotspot) || outfitPoints[0];
   const matchedProduct = PRODUCTS.find((p) => p.id === activePoint.productId) || PRODUCTS[0];
+  const [selectedColor, setSelectedColor] = useState<{ name: string; hex: string }>(
+    matchedProduct.colors[0] || { name: 'Standard', hex: activePoint.swatch }
+  );
+
+  useEffect(() => {
+    setSelectedColor(matchedProduct.colors[0] || { name: 'Standard', hex: activePoint.swatch });
+    setShowCampaignPhoto(activeHotspot === 1);
+  }, [activeHotspot, matchedProduct, activePoint.swatch]);
 
   return (
     <section className="relative w-full border-b border-[#181715]/12 bg-[#FAF9F6] overflow-hidden">
@@ -140,47 +150,76 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
 
           <div className="relative flex-1 min-h-[300px] sm:min-h-[360px] aspect-[4/3] bg-[#E5DEC9] border border-[#181715]/20 overflow-hidden group">
-            {!imgError ? (
-              <img
-                src={HERO_EDITORIAL_IMAGE}
-                alt="Kempen fesyen Muslim Gen Z UmranStore memaparkan padanan kemeja scallop butter yellow, skirt maxi espresso, tudung labuh, dan kurta boxy matcha sage"
-                referrerPolicy="no-referrer"
-                onError={() => setImgError(true)}
-                className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]"
-              />
+            {showCampaignPhoto && activeHotspot === 1 ? (
+              !imgError ? (
+                <img
+                  src={HERO_EDITORIAL_IMAGE}
+                  alt="Kempen fesyen Muslim Gen Z UmranStore memaparkan padanan kemeja scallop butter yellow, skirt maxi espresso, tudung labuh, dan kurta boxy matcha sage"
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgError(true)}
+                  className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.02]"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-[#F3E398]/50 via-[#FAF9F6] to-[#EBC7BE]/50">
+                  <span className="font-mono-code text-xs uppercase text-[#4A3B32] font-bold">
+                    UmranStore Modest Editorial
+                  </span>
+                  <p className="text-xs text-[#4A3B32]/70 mt-1">
+                    Butter Yellow · Matcha Sage · Espresso Earth
+                  </p>
+                </div>
+              )
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-[#F3E398]/50 via-[#FAF9F6] to-[#EBC7BE]/50">
-                <span className="font-mono-code text-xs uppercase text-[#4A3B32] font-bold">
-                  UmranStore Modest Editorial
-                </span>
-                <p className="text-xs text-[#4A3B32]/70 mt-1">
-                  Butter Yellow · Matcha Sage · Espresso Earth
-                </p>
-              </div>
+              <ProductImage
+                product={matchedProduct}
+                colorHex={selectedColor.hex}
+                className="transition-all duration-300"
+              />
             )}
 
             {/* Measured Contrast Scrim */}
             <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#181715]/80 via-[#181715]/35 to-transparent pointer-events-none" />
 
             {/* Interactive Shop-The-Look Buttons */}
-            <div className="absolute bottom-3 inset-x-3 flex flex-wrap items-center gap-2 z-10">
-              {outfitPoints.map((pt) => (
+            <div className="absolute bottom-3 inset-x-3 flex flex-wrap items-center justify-between gap-2 z-10">
+              <div className="flex flex-wrap items-center gap-2">
+                {outfitPoints.map((pt) => (
+                  <button
+                    key={pt.id}
+                    onClick={() => {
+                      setActiveHotspot(pt.id);
+                      if (pt.id === 1) {
+                        setShowCampaignPhoto(true);
+                        setSelectedColor(PRODUCTS[0].colors[0]);
+                      }
+                    }}
+                    className={`px-2.5 py-1.5 text-[11px] font-mono-code font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                      activeHotspot === pt.id
+                        ? 'bg-[#FAF9F6] text-[#181715] border-[#FAF9F6]'
+                        : 'bg-[#181715]/75 text-[#FAF9F6] border-white/25 hover:bg-[#181715]'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 border border-black/20 shrink-0"
+                      style={{ backgroundColor: pt.swatch }}
+                    />
+                    <span>0{pt.id}</span>
+                  </button>
+                ))}
+              </div>
+
+              {!showCampaignPhoto && activeHotspot === 1 && (
                 <button
-                  key={pt.id}
-                  onClick={() => setActiveHotspot(pt.id)}
-                  className={`px-2.5 py-1.5 text-[11px] font-mono-code font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
-                    activeHotspot === pt.id
-                      ? 'bg-[#FAF9F6] text-[#181715] border-[#FAF9F6]'
-                      : 'bg-[#181715]/75 text-[#FAF9F6] border-white/25 hover:bg-[#181715]'
-                  }`}
+                  type="button"
+                  onClick={() => {
+                    setShowCampaignPhoto(true);
+                    setSelectedColor(matchedProduct.colors[0]);
+                  }}
+                  className="px-2.5 py-1 text-[10px] font-mono-code font-bold uppercase bg-[#181715]/80 text-[#FAF9F6] border border-white/25 hover:bg-[#181715] cursor-pointer"
                 >
-                  <span
-                    className="w-2.5 h-2.5 border border-black/20 shrink-0"
-                    style={{ backgroundColor: pt.swatch }}
-                  />
-                  <span>0{pt.id}</span>
+                  Foto Kempen
                 </button>
-              ))}
+              )}
             </div>
           </div>
 
@@ -189,7 +228,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <div className="text-[10px] font-mono-code text-[#4A3B32]/70 uppercase tracking-wider">
-                  Pakaian Padanan Dalam Kempen
+                  Pakaian Padanan Dalam Kempen · {selectedColor.name}
                 </div>
                 <div className="text-sm font-bold text-[#181715] tracking-tight truncate">
                   {activePoint.title}
@@ -201,13 +240,41 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   {formatPrice(activePoint.priceBND, currency)}
                 </div>
                 <button
-                  onClick={() => onQuickView(matchedProduct)}
+                  onClick={() => onQuickView(matchedProduct, selectedColor)}
                   className="mt-1 text-[11px] font-mono-code font-bold text-[#4A3B32] underline underline-offset-2 hover:text-[#181715] transition-colors flex items-center gap-1 cursor-pointer ml-auto"
                 >
                   <Eye className="w-3 h-3" />
                   <span>Lihat Detail</span>
                 </button>
               </div>
+            </div>
+
+            {/* Interactive Color Swatches in Hero Inspector */}
+            <div className="mt-3 pt-2.5 border-t border-[#181715]/10 flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-mono-code uppercase text-[#4A3B32]/70">
+                Tukar Warna:
+              </span>
+              {matchedProduct.colors.map((c) => (
+                <button
+                  key={c.name}
+                  type="button"
+                  onClick={() => {
+                    setSelectedColor(c);
+                    setShowCampaignPhoto(false);
+                  }}
+                  className={`px-2 py-1 text-[10px] font-mono-code border flex items-center gap-1.5 cursor-pointer transition-all ${
+                    selectedColor.name === c.name && (!showCampaignPhoto || activeHotspot !== 1)
+                      ? 'bg-[#181715] text-[#FAF9F6] border-[#181715] font-bold'
+                      : 'bg-white text-[#4A3B32] border-[#181715]/20 hover:border-[#181715]'
+                  }`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 border border-black/20 shrink-0"
+                    style={{ backgroundColor: c.hex }}
+                  />
+                  <span>{c.name}</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>

@@ -6,7 +6,7 @@ import { Eye, Plus, Check } from 'lucide-react';
 
 interface ProductCardProps {
   product: Product;
-  onQuickView: (product: Product) => void;
+  onQuickView: (product: Product, selectedColor?: { name: string; hex: string }) => void;
   onAddToCart: (product: Product, size: string, color: string) => void;
   currency: CurrencyCode;
 }
@@ -34,7 +34,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       className="group relative flex flex-col bg-[#FAF9F6] border border-[#181715]/14 transition-all duration-300 hover:border-[#4A3B32] hover:shadow-md cursor-pointer"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      onClick={() => onQuickView(product)}
+      onClick={() => onQuickView(product, selectedColor)}
     >
       {/* Visual Area (65%-75% card proportion) */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F2EDE4] border-b border-[#181715]/10">
@@ -60,7 +60,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <button
             onClick={(e) => {
               e.stopPropagation();
-              onQuickView(product);
+              onQuickView(product, selectedColor);
             }}
             className="flex-1 bg-[#FAF9F6]/95 text-[#181715] hover:bg-white text-xs font-bold font-mono-code py-2 px-3 flex items-center justify-center gap-1.5 border border-[#181715]/30 shadow-xs cursor-pointer"
           >
@@ -106,6 +106,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
             {/* Interactive Color Swatches */}
             <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+              <span className="text-[10px] font-mono-code text-[#4A3B32]/70 hidden xl:inline mr-0.5 truncate max-w-[78px]">
+                {selectedColor.name}
+              </span>
               {product.colors.map((c) => (
                 <button
                   key={c.name}

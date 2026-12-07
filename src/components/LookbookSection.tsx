@@ -5,7 +5,7 @@ import { CurrencyCode, formatPrice } from '../utils/currency';
 import { Eye } from 'lucide-react';
 
 interface LookbookSectionProps {
-  onQuickView: (product: Product) => void;
+  onQuickView: (product: Product, selectedColor?: { name: string; hex: string }) => void;
   onAddToCart: (product: Product, size: string, color: string) => void;
   currency: CurrencyCode;
 }

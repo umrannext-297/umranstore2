@@ -8,7 +8,7 @@ interface ProductCatalogProps {
   products: Product[];
   selectedCategory: string;
   onSelectCategory: (category: string) => void;
-  onQuickView: (product: Product) => void;
+  onQuickView: (product: Product, selectedColor?: { name: string; hex: string }) => void;
   onAddToCart: (product: Product, size: string, color: string) => void;
   currency: CurrencyCode;
 }

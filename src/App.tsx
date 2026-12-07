@@ -64,6 +64,12 @@ function UmranStoreContent() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<AccountModalTab>('profile');
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [quickViewColor, setQuickViewColor] = useState<{ name: string; hex: string } | null>(null);
+
+  const openQuickView = (product: Product, color?: { name: string; hex: string }) => {
+    setQuickViewColor(color || product.colors[0] || null);
+    setQuickViewProduct(product);
+  };
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isAdminRoute, setIsAdminRoute] = useState(
@@ -336,7 +342,7 @@ function UmranStoreContent() {
         <HeroSection
           onExploreClick={() => scrollToSection('catalog-section')}
           onGuideClick={() => scrollToSection('shopping-guide-section')}
-          onQuickView={(p) => setQuickViewProduct(p)}
+          onQuickView={openQuickView}
           featuredProduct={products[0] || PRODUCTS[0]}
           currency={currency}
         />
@@ -352,13 +358,13 @@ function UmranStoreContent() {
           products={products}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
-          onQuickView={(p) => setQuickViewProduct(p)}
+          onQuickView={openQuickView}
           onAddToCart={handleAddToCart}
           currency={currency}
         />
 
         <LookbookSection
-          onQuickView={(p) => setQuickViewProduct(p)}
+          onQuickView={openQuickView}
           onAddToCart={handleAddToCart}
           currency={currency}
         />
@@ -399,7 +405,11 @@ function UmranStoreContent() {
 
       <QuickViewModal
         product={quickViewProduct}
-        onClose={() => setQuickViewProduct(null)}
+        initialColor={quickViewColor}
+        onClose={() => {
+          setQuickViewProduct(null);
+          setQuickViewColor(null);
+        }}
         onAddToCart={handleAddToCart}
         currency={currency}
       />

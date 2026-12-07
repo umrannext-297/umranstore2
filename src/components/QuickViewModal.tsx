@@ -6,6 +6,7 @@ import { X, Check, ShieldCheck, Truck, RefreshCw, Plus, Star } from 'lucide-reac
 
 interface QuickViewModalProps {
   product: Product | null;
+  initialColor?: { name: string; hex: string } | null;
   onClose: () => void;
   onAddToCart: (product: Product, size: string, color: string) => void;
   currency: CurrencyCode;
@@ -13,6 +14,7 @@ interface QuickViewModalProps {
 
 export const QuickViewModal: React.FC<QuickViewModalProps> = ({
   product,
+  initialColor,
   onClose,
   onAddToCart,
   currency,
@@ -27,10 +29,10 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
   useEffect(() => {
     if (product) {
       setSelectedSize(product.sizes[0] || 'M');
-      setSelectedColor(product.colors[0] || { name: 'Standard', hex: '#F3E398' });
+      setSelectedColor(initialColor || product.colors[0] || { name: 'Standard', hex: '#F3E398' });
       setAdded(false);
     }
-  }, [product]);
+  }, [product, initialColor]);
 
   if (!product) return null;
 
